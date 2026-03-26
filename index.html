@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Isyarat Universal v3</title>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+    <style>
+        body { margin: 0; background: #111; color: #0f0; font-family: 'Courier New', Courier, monospace; overflow: hidden; }
+        video { transform: scaleX(-1); width: 100vw; height: 100vh; object-fit: cover; opacity: 0.4; }
+        canvas { position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; transform: scaleX(-1); }
+        #output-box {
+            position: fixed; top: 20px; width: 90%; left: 5%;
+            background: rgba(0,0,0,0.8); border: 2px solid #0f0;
+            padding: 20px; border-radius: 10px; text-align: center;
+        }
+        #word { font-size: 40px; font-weight: bold; color: white; margin: 0; }
+        #hint { font-size: 14px; color: #0f0; margin-top: 5px; }
+    </style>
+</head>
+<body>
+
+<video id="webcam" autoplay playsinline></video>
+<canvas id="output"></canvas>
+<div id="output-box">
+    <p id="word">MENDETEKSI...</p>
+    <p id="hint">Gunakan Isyarat Tangan di Depan Kamera</p>
+</div>
+
+<script>
+const video = document.getElementById('webcam');
+const canvasElement = document.getElementById('output');
+const canvasCtx = canvasElement.getContext('2d');
+const wordDisplay = document.getElementById('word');
+
+let lastSpoken = "";
+let timer = 0;
+
+function bicara(teks) {
+    if (teks !== lastSpoken && Date.now() - timer > 2000) {
+        window.speechSynthesis.cancel();
+        const msg = new SpeechSynthesisUtterance(teks);
+        msg.lang = 'id-ID';
+        window.speechSynthesis.speak(msg);
+        lastSpoken = teks;
+        wordDisplay.innerText = teks;
+        timer = Date.now();
+    }
+}
+
+function onResults(results) {
+    canvasCtx.save();
+    canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+    
+    if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+        for (const landmarks of results.multiHandLandmarks) {
+            
+            const tip = [landmarks[4], landmarks[8], landmarks[12], landmarks[16], landmarks[20]]; // Ujung jari
+            const pip = [landmarks[2], landmarks[6], landmarks[10], landmarks[14], landmarks[18]]; // Sendi tengah
+
+            // Logika Deteksi (Posisi Jari)
+            const isTunjuk = tip[1].y < pip[1].y;
+            const isTengah = tip[2].y < pip[2].y;
+            const isManis = tip[3].y < pip[3].y;
+            const isKelingking = tip[4].y < pip[4].y;
+            const isJempol = tip[0].x > pip[0].x; // Asumsi tangan kanan
+
+            // DAFTAR KATA & HURUF
+            if (isTunjuk && isTengah && isManis && isKelingking) {
+                bicara("Halo / Permisi");
+            } else if (isTunjuk && !isTengah && !isManis && !isKelingking) {
+                bicara("Saya");
+            } else if (!isTunjuk && !isTengah && !isManis && isKelingking) {
+                bicara("Ingin Minum");
+            } else if (isJempol && isTunjuk && !isTengah && !isManis && !isKelingking) {
+                bicara("Lapar / Makan");
+            } else if (isTunjuk && isTengah && !isManis && !isKelingking) {
+                bicara("Terima Kasih");
+            } else if (!isTunjuk && !isTengah && !isManis && !isKelingking) {
+                bicara("Maaf");
+            } else if (isTunjuk && isKelingking && !isTengah) {
+                bicara("Sayang Kamu");
+            }
+        }
+    }
+    canvasCtx.restore();
+}
+
+const hands = new Hands({
+    locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+});
+
+hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.75, minTrackingConfidence: 0.75 });
+hands.onResults(onResults);
+
+const camera = new Camera(video, {
+    onFrame: async () => {
+        canvasElement.width = video.videoWidth;
+        canvasElement.height = video.videoHeight;
+        await hands.send({image: video});
+    },
+    width: 1280, height: 720
+});
+camera.start();
+</script>
+</body>
+</html>
